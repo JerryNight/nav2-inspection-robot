@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+    <!--
+      盒体主惯性矩：
+        Ixx = m(y^2 + z^2) / 12
+        Iyy = m(x^2 + z^2) / 12
+        Izz = m(x^2 + y^2) / 12
+    -->
+    <xacro:macro name="box_inertia" params="mass x y z">
+        <inertial>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <mass value="${mass}"/>
+            <inertia
+                ixx="${mass * (y*y + z*z) / 12.0}"
+                ixy="0"
+                ixz="0"
+                iyy="${mass * (x*x + z*z) / 12.0}"
+                iyz="0"
+                izz="${mass * (x*x + y*y) / 12.0}"/>
+        </inertial>
+    </xacro:macro>
+
+    <!-- 实心球体惯性矩：I = 2/5 * m * r^2 -->
+    <xacro:macro name="sphere_inertia" params="mass radius">
+        <inertial>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <mass value="${mass}"/>
+            <inertia
+                ixx="${0.4 * mass * radius * radius}"
+                ixy="0"
+                ixz="0"
+                iyy="${0.4 * mass * radius * radius}"
+                iyz="0"
+                izz="${0.4 * mass * radius * radius}"/>
+        </inertial>
+    </xacro:macro>
+
+</robot>
