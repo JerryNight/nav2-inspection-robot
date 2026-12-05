@@ -7,9 +7,11 @@ from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
     ExecuteProcess,
+    RegisterEventHandler,
     TimerAction,
 )
 from launch.conditions import IfCondition
+from launch.event_handlers import OnProcessExit
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -33,6 +35,11 @@ def generate_launch_description():
         package_share,
         "config",
         "bridge.yaml",
+    )
+    controllers_file = os.path.join(
+        package_share,
+        "config",
+        "controllers.yaml",
     )
     rviz_file = os.path.join(
         package_share,
@@ -77,23 +84,70 @@ def generate_launch_description():
         output="screen",
     )
 
-    # 等待 Gazebo 服务就绪，再通过 /robot_description 生成实体。
+    # Gazebo 实体创建完成后，gz_ros2_control 才会创建 controller_manager。
+    spawn_robot_node = Node(
+        package="ros_gz_sim",
+        executable="create",
+        arguments=[
+            "-topic", "/robot_description",
+            "-name", "inspection_robot",
+            "-x", "0.0",
+            "-y", "0.0",
+            "-z", "0.02",
+        ],
+        output="screen",
+    )
+
     spawn_robot = TimerAction(
         period=4.0,
-        actions=[
-            Node(
-                package="ros_gz_sim",
-                executable="create",
-                arguments=[
-                    "-topic", "/robot_description",
-                    "-name", "inspection_robot",
-                    "-x", "0.0",
-                    "-y", "0.0",
-                    "-z", "0.02",
-                ],
-                output="screen",
+        actions=[spawn_robot_node],
+    )
+
+    joint_state_broadcaster_spawner = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=[
+            "joint_state_broadcaster",
+            "--controller-manager", "/controller_manager",
+            "--controller-manager-timeout", "30.0",
+        ],
+        output="screen",
+    )
+
+    diff_drive_controller_spawner = Node(
+        package="controller_manager",
+        executable="spawner",
+        arguments=[
+            "diff_drive_controller",
+            "--controller-manager", "/controller_manager",
+            "--controller-manager-timeout", "30.0",
+            "--param-file", controllers_file,
+            "--controller-ros-args",
+            (
+                "--ros-args "
+                "-r /diff_drive_controller/cmd_vel:=/cmd_vel_stamped "
+                "-r /diff_drive_controller/odom:=/odom"
             ),
         ],
+        output="screen",
+    )
+
+    # Jazzy 的 diff_drive_controller 订阅 TwistStamped。
+    # 上层继续使用标准 /cmd_vel Twist。
+    twist_stamper = Node(
+        package="twist_stamper",
+        executable="twist_stamper",
+        parameters=[
+            {
+                "frame_id": "base_footprint",
+                "use_sim_time": True,
+            },
+        ],
+        remappings=[
+            ("cmd_vel_in", "/cmd_vel"),
+            ("cmd_vel_out", "/cmd_vel_stamped"),
+        ],
+        output="screen",
     )
 
     rviz = Node(
@@ -114,6 +168,19 @@ def generate_launch_description():
         gz_sim,
         robot_state_publisher,
         bridge,
+        twist_stamper,
+        RegisterEventHandler(
+            event_handler=OnProcessExit(
+                target_action=spawn_robot_node,
+                on_exit=[joint_state_broadcaster_spawner],
+            ),
+        ),
+        RegisterEventHandler(
+            event_handler=OnProcessExit(
+                target_action=joint_state_broadcaster_spawner,
+                on_exit=[diff_drive_controller_spawner],
+            ),
+        ),
         spawn_robot,
         rviz,
     ])

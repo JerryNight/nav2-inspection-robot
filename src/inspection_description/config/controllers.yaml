@@ -1,0 +1,56 @@
+# ros2_control 控制器配置。
+#
+# controller_manager 以 100 Hz 更新硬件和控制器。
+# diff_drive_controller 使用左右轮速度和位置反馈计算里程计。
+
+controller_manager:
+  ros__parameters:
+    update_rate: 100
+    use_sim_time: true
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    diff_drive_controller:
+      type: diff_drive_controller/DiffDriveController
+
+joint_state_broadcaster:
+  ros__parameters:
+    use_sim_time: true
+
+diff_drive_controller:
+  ros__parameters:
+    left_wheel_names: ["left_wheel_joint"]
+    right_wheel_names: ["right_wheel_joint"]
+
+    wheel_separation: 0.48
+    wheel_radius: 0.10
+    wheel_separation_multiplier: 1.0
+    left_wheel_radius_multiplier: 1.0
+    right_wheel_radius_multiplier: 1.0
+
+    odom_frame_id: odom
+    base_frame_id: base_footprint
+    publish_rate: 20.0
+
+    position_feedback: true
+    open_loop: false
+    enable_odom_tf: true
+
+    cmd_vel_timeout: 0.5
+    publish_limited_velocity: false
+    velocity_rolling_window_size: 10
+
+    pose_covariance_diagonal: [0.001, 0.001, 0.0, 0.0, 0.0, 0.01]
+    twist_covariance_diagonal: [0.001, 0.0, 0.0, 0.0, 0.0, 0.01]
+
+    # 速度与加速度限制与 Gazebo 差速插件迁移前保持一致。
+    linear.x.max_velocity: 0.60
+    linear.x.min_velocity: -0.60
+    linear.x.max_acceleration: 0.80
+    linear.x.max_deceleration: -0.80
+
+    angular.z.max_velocity: 1.20
+    angular.z.min_velocity: -1.20
+    angular.z.max_acceleration: 2.00
+    angular.z.max_deceleration: -2.00

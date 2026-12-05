@@ -9,35 +9,6 @@
   gz_type_name: "gz.msgs.Clock"
   direction: GZ_TO_ROS
 
-# 控制器输出从 ROS 进入 Gazebo。
-- ros_topic_name: "/cmd_vel"
-  gz_topic_name: "/cmd_vel"
-  ros_type_name: "geometry_msgs/msg/Twist"
-  gz_type_name: "gz.msgs.Twist"
-  direction: ROS_TO_GZ
-
-# Gazebo DiffDrive 计算里程计。
-- ros_topic_name: "/odom"
-  gz_topic_name: "/odom"
-  ros_type_name: "nav_msgs/msg/Odometry"
-  gz_type_name: "gz.msgs.Odometry"
-  direction: GZ_TO_ROS
-  qos_profile: SENSOR_DATA
-
-# Gazebo 模型 TF 转换为 ROS TFMessage。
-- ros_topic_name: "/tf"
-  gz_topic_name: "/model/inspection_robot/tf"
-  ros_type_name: "tf2_msgs/msg/TFMessage"
-  gz_type_name: "gz.msgs.Pose_V"
-  direction: GZ_TO_ROS
-
-# 关节状态用于 robot_state_publisher 发布轮子动态 TF。
-- ros_topic_name: "/joint_states"
-  gz_topic_name: "/joint_states"
-  ros_type_name: "sensor_msgs/msg/JointState"
-  gz_type_name: "gz.msgs.Model"
-  direction: GZ_TO_ROS
-
 # 将 Gazebo 自动生成的 scoped frame 覆盖成 URDF 中的 frame。
 - ros_topic_name: "/scan"
   gz_topic_name: "/scan"

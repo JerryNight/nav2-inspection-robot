@@ -41,7 +41,7 @@ def generate_launch_description():
         Node(
             package="rviz2",
             executable="rviz2",
-            arguments=["-d", rviz_file],
+            arguments=["-d", rviz_file, "-f", "base_footprint"],
             condition=IfCondition(LaunchConfiguration("rviz")),
             output="screen",
         ),

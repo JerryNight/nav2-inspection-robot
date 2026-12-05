@@ -7,7 +7,10 @@ ROS 2 Jazzy + Gazebo Harmonic indoor inspection robot project.
 The first simulation milestone provides:
 
 - modular Xacro robot description;
-- differential-drive Gazebo model;
+- ros2_control-based differential-drive chassis;
+- `gz_ros2_control` simulation hardware interface;
+- `joint_state_broadcaster` and `diff_drive_controller`;
+- `Twist` to `TwistStamped` conversion for the Jazzy diff-drive controller;
 - 360-degree 2D LiDAR;
 - RGB camera and CameraInfo;
 - indoor world with rooms, corridor, doors, obstacles, and three targets;
@@ -15,6 +18,32 @@ The first simulation milestone provides:
 - robot_state_publisher and RViz visualization.
 
 SLAM and Nav2 will be added after the TF and sensor baseline is verified.
+
+## Chassis control architecture
+
+```text
+/cmd_vel [geometry_msgs/msg/Twist]
+    ↓ twist_stamper
+/cmd_vel_stamped [geometry_msgs/msg/TwistStamped]
+    ↓
+diff_drive_controller
+    ↓ ros2_control command interfaces
+controller_manager
+    ↓
+gz_ros2_control/GazeboSimSystem
+    ↓
+Gazebo wheel joints and physics
+```
+
+Feedback:
+
+```text
+Gazebo joint states
+    ↓ gz_ros2_control
+ros2_control state interfaces
+    ├── joint_state_broadcaster → /joint_states
+    └── diff_drive_controller → /odom and odom → base_footprint
+```
 
 ## Packages
 
@@ -77,6 +106,7 @@ odom
 ```text
 /clock
 /cmd_vel
+/cmd_vel_stamped
 /odom
 /scan
 /camera/image_raw
@@ -84,6 +114,26 @@ odom
 /joint_states
 /tf
 /tf_static
+```
+
+The Gazebo bridge only transports `/clock`, `/scan`, and camera topics after the
+ros2_control migration. Chassis commands, odometry, joint states, and odometry TF
+are no longer bridged through `ros_gz_bridge`.
+
+## Controller validation
+
+```bash
+ros2 control list_controllers
+ros2 topic info /joint_states --verbose
+ros2 topic info /odom --verbose
+ros2 topic info /cmd_vel_stamped --verbose
+```
+
+Expected controllers:
+
+```text
+joint_state_broadcaster    active
+diff_drive_controller      active
 ```
 
 ## Sensor frame validation
