@@ -1,0 +1,221 @@
+# slam_toolbox online_async 建图参数。
+#
+# 运行时的坐标系分工：
+#   odom -> base_footprint：diff_drive_controller 根据轮子反馈发布。
+#   map -> odom：slam_toolbox 根据激光扫描匹配发布。
+#   base_link -> lidar_link：robot_state_publisher 根据 URDF 发布。
+#
+# slam_toolbox 读取 /scan 后，不会直接控制机器人。移动和转向仍由控制器完成。
+
+slam_toolbox:
+  ros__parameters:
+    # ------------------------------------------------------------------
+    # 图优化后端
+    # ------------------------------------------------------------------
+
+    # 使用 Ceres Solver 优化位姿图。位姿图由机器人轨迹节点和扫描约束组成。
+    solver_plugin: solver_plugins::CeresSolver
+
+    # 稀疏正规方程求解器。室内二维 SLAM 的矩阵通常稀疏，适合该求解器。
+    ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+
+    # Ceres 的 Schur 消元预条件器。用于加快包含大量扫描约束的求解。
+    ceres_preconditioner: SCHUR_JACOBI
+
+    # 使用 Levenberg-Marquardt 策略，在快速收敛和稳定性之间折中。
+    ceres_trust_strategy: LEVENBERG_MARQUARDT
+
+    # Dogleg 参数只在部分 trust strategy 下生效；保留上游默认值。
+    ceres_dogleg_type: TRADITIONAL_DOGLEG
+
+    # 不使用鲁棒核函数。该配置适合噪声较小的 Gazebo 激光数据。
+    ceres_loss_function: None
+
+    # ------------------------------------------------------------------
+    # ROS frame、Topic 和工作模式
+    # ------------------------------------------------------------------
+
+    # 里程计坐标系。diff_drive_controller 发布的连续位姿在这里表达。
+    odom_frame: odom
+
+    # 全局地图坐标系。保存的地图和 Nav2 全局目标都使用此 frame。
+    map_frame: map
+
+    # 机器人本体 frame。SLAM 要求 base_frame 能连接到激光 frame。
+    base_frame: base_footprint
+
+    # 二维激光扫描 Topic。消息 frame_id 必须能通过 TF 连接到 base_frame。
+    scan_topic: /scan
+
+    # 允许通过 slam_toolbox 的 save_map 服务保存地图。
+    use_map_saver: true
+
+    # mapping：持续建图；localization：在已有地图或 pose graph 上定位。
+    mode: mapping
+
+    # 打开后会输出大量内部扫描匹配和优化日志；正常运行保持 false。
+    debug_logging: false
+
+    # 每 N 帧激光扫描最多处理一帧。1 表示输入不按帧数抽稀。
+    throttle_scans: 1
+
+    # ------------------------------------------------------------------
+    # 地图、TF 和扫描频率
+    # ------------------------------------------------------------------
+
+    # map -> odom 的目标发布周期，单位秒。0.02 s 约为 50 Hz。
+    # 设 0 会关闭周期性 TF 发布，Nav2/RViz 将无法持续获得定位关系。
+    transform_publish_period: 0.02
+
+    # /map OccupancyGrid 的发布周期，单位秒。
+    # 地图不会每来一帧扫描就发布，而是按该周期合并后发布。
+    map_update_interval: 2.0
+
+    # 地图栅格分辨率，单位 m/pixel。0.05 表示每个像素代表 5 cm。
+    # 更小会更精细，但地图内存、规划和更新开销也更大。
+    resolution: 0.05
+
+    # 是否用当前时间重写 TF 时间戳。false 表示保留扫描与 TF 的原始时间关系。
+    restamp_tf: false
+
+    # 用于建图栅格化的最小激光距离，单位米。
+    # 小于该值的回波不画入地图，应与雷达 range_min 匹配。
+    min_laser_range: 0.12
+
+    # 用于建图栅格化的最大激光距离，单位米。
+    # 超过该值的点不进入地图，应与雷达 range_max 匹配。
+    max_laser_range: 12.0
+
+    # 两帧参与图优化的扫描之间最小时间间隔，单位秒。
+    # 当前雷达约 7～8 Hz，0.2 s 限制为最多约 5 帧/秒进入 SLAM。
+    minimum_time_interval: 0.20
+
+    # 查询 TF 时最多等待的时间，单位秒。
+    transform_timeout: 0.20
+
+    # TF Buffer 保存历史变换的时长，单位秒。
+    # 需要覆盖传感器延迟和扫描匹配处理时间。
+    tf_buffer_duration: 30.0
+
+    # slam_toolbox 图优化使用的大栈空间，单位字节。
+    stack_size_to_use: 40000000
+
+    # 允许 RViz 交互工具对地图或 pose graph 执行交互操作。
+    enable_interactive_mode: true
+
+    # ------------------------------------------------------------------
+    # 扫描匹配和新关键帧插入
+    # ------------------------------------------------------------------
+
+    # 开启激光扫描匹配。关闭时更接近单纯依赖 odom 建图，漂移会明显增加。
+    use_scan_matching: true
+
+    # 使用扫描点重心辅助位姿优化，降低激光点分布不均造成的偏差。
+    use_scan_barycenter: true
+
+    # 机器人至少移动该距离后，才考虑把新扫描加入 pose graph，单位米。
+    minimum_travel_distance: 0.20
+
+    # 机器人至少旋转该角度后，才考虑加入新扫描，单位弧度。
+    minimum_travel_heading: 0.20
+
+    # true 会额外精确检查移动距离和角度，但增加计算量。
+    check_min_dist_and_heading_precisely: false
+
+    # 临时保存多少帧扫描用于构建局部扫描链和回环匹配。
+    scan_buffer_size: 10
+
+    # 参与扫描缓冲的最大扫描距离，单位米。
+    scan_buffer_maximum_scan_distance: 10.0
+
+    # ------------------------------------------------------------------
+    # 局部扫描链连接阈值
+    # ------------------------------------------------------------------
+
+    # 精细扫描匹配响应最低值。提高阈值会使匹配更严格，过多会拒绝有效匹配。
+    link_match_minimum_response_fine: 0.1
+
+    # 连接相邻扫描节点时允许搜索的最大距离，单位米。
+    link_scan_maximum_distance: 1.5
+
+    # ------------------------------------------------------------------
+    # 回环检测
+    # ------------------------------------------------------------------
+
+    # 开启回环检测。重新经过旧区域时，将当前位姿连接到历史位姿并优化整张图。
+    do_loop_closing: true
+
+    # 回环候选节点与本节点的最大搜索距离，单位米。
+    loop_search_maximum_distance: 3.0
+
+    # 至少连续匹配多少扫描，才认为是一个可信回环。
+    loop_match_minimum_chain_size: 10
+
+    # 粗略回环匹配允许的最大协方差。数值越大，接受范围越宽松。
+    loop_match_maximum_variance_coarse: 3.0
+
+    # 粗匹配最低响应分数。越大越严格，过大会漏掉真实回环。
+    loop_match_minimum_response_coarse: 0.35
+
+    # 精匹配最低响应分数。越大越严格。
+    loop_match_minimum_response_fine: 0.45
+
+    # ------------------------------------------------------------------
+    # 相关性搜索：普通扫描匹配
+    # ------------------------------------------------------------------
+
+    # 平移搜索窗口尺寸，单位米。越大越能容忍 odom 误差，但计算更慢。
+    correlation_search_space_dimension: 0.5
+
+    # 平移搜索分辨率，单位米。0.01 表示按 1 cm 网格搜索。
+    correlation_search_space_resolution: 0.01
+
+    # 对相关性搜索图做模糊处理，降低离散栅格造成的局部最优。
+    correlation_search_space_smear_deviation: 0.1
+
+    # ------------------------------------------------------------------
+    # 相关性搜索：回环检测
+    # ------------------------------------------------------------------
+
+    # 回环搜索的平移范围，单位米。比普通扫描匹配范围更大。
+    loop_search_space_dimension: 8.0
+
+    # 回环平移搜索分辨率，单位米。
+    loop_search_space_resolution: 0.05
+
+    # 回环搜索栅格模糊参数，用于提升候选搜索稳定性。
+    loop_search_space_smear_deviation: 0.03
+
+    # ------------------------------------------------------------------
+    # 位姿图和相关性匹配的惩罚项
+    # ------------------------------------------------------------------
+
+    # 扫描匹配结果偏离 odom 平移预测时的惩罚。
+    distance_variance_penalty: 0.5
+
+    # 扫描匹配结果偏离 odom 角度预测时的惩罚。
+    angle_variance_penalty: 1.0
+
+    # 精细角度搜索偏移，单位弧度。
+    fine_search_angle_offset: 0.00349
+
+    # 粗略角度搜索偏移，单位弧度。
+    coarse_search_angle_offset: 0.349
+
+    # 粗略角度搜索分辨率，单位弧度。
+    coarse_angle_resolution: 0.0349
+
+    # 匹配角度偏差的惩罚下限。
+    minimum_angle_penalty: 0.9
+
+    # 匹配距离偏差的惩罚下限。
+    minimum_distance_penalty: 0.5
+
+    # 对相关性响应图进行扩展，提升较弱但正确匹配的可用性。
+    use_response_expansion: true
+
+    # 扫描点至少连续通过多少次检查，才进入最终匹配。
+    min_pass_through: 2
+
+    # 占据概率阈值。激光命中的栅格超过该累计概率后才标为障碍。
+    occupancy_threshold: 0.1

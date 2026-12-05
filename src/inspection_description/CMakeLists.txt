@@ -14,7 +14,7 @@ find_package(ros_gz_sim REQUIRED)
 find_package(ros_gz_bridge REQUIRED)
 
 install(
-  DIRECTORY urdf launch worlds config rviz
+  DIRECTORY urdf launch worlds config rviz maps
   DESTINATION share/${PROJECT_NAME}
 )
 

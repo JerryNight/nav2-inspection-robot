@@ -120,6 +120,39 @@ The Gazebo bridge only transports `/clock`, `/scan`, and camera topics after the
 ros2_control migration. Chassis commands, odometry, joint states, and odometry TF
 are no longer bridged through `ros_gz_bridge`.
 
+## SLAM mapping
+
+Start the simulation first, then launch online asynchronous SLAM:
+
+```bash
+ros2 launch inspection_description slam_mapping.launch.py
+```
+
+The mapping node publishes:
+
+```text
+/map
+map -> odom
+```
+
+Save the current occupancy grid:
+
+```bash
+ros2 run nav2_map_server map_saver_cli \
+  -f ~/project/nav2_inspection_ws/src/inspection_description/maps/inspection_map
+```
+
+The versioned project map is stored at:
+
+```text
+src/inspection_description/maps/inspection_map.pgm
+src/inspection_description/maps/inspection_map.yaml
+```
+
+Gazebo also publishes a simulation-only ground-truth model pose on
+`/ground_truth/model_pose` for evaluation and automated mapping routes. This
+topic is not part of TF and must never be used as a navigation input.
+
 ## Controller validation
 
 ```bash

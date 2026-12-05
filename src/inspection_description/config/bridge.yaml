@@ -33,3 +33,10 @@
   direction: GZ_TO_ROS
   qos_profile: SENSOR_DATA
   frame_id: "camera_optical_frame"
+
+# Debug/evaluation only. Never use this topic as a navigation input.
+- ros_topic_name: "/ground_truth/model_pose"
+  gz_topic_name: "/ground_truth/model_pose"
+  ros_type_name: "geometry_msgs/msg/PoseStamped"
+  gz_type_name: "gz.msgs.Pose"
+  direction: GZ_TO_ROS
