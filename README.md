@@ -153,6 +153,37 @@ Gazebo also publishes a simulation-only ground-truth model pose on
 `/ground_truth/model_pose` for evaluation and automated mapping routes. This
 topic is not part of TF and must never be used as a navigation input.
 
+## AMCL localization
+
+Start Gazebo first, then load the fixed map and AMCL:
+
+```bash
+ros2 launch inspection_description localization.launch.py
+```
+
+The default map is `maps/my_first_map.yaml`. Select another map with:
+
+```bash
+ros2 launch inspection_description localization.launch.py \
+  map:=/absolute/path/to/map.yaml
+```
+
+Do not run `slam_mapping.launch.py` at the same time. Both AMCL and
+slam_toolbox publish `map -> odom`.
+
+Initial localization can be supplied from RViz with `2D Pose Estimate`.
+The simulation parameter file also uses the known initial pose `(0, 0, 0)` for
+repeatable tests.
+
+Useful checks:
+
+```bash
+ros2 topic echo /amcl_pose --once
+ros2 topic echo /map --once --field info
+ros2 run tf2_ros tf2_echo map odom \
+  --ros-args -p use_sim_time:=true
+```
+
 ## Controller validation
 
 ```bash

@@ -1,0 +1,128 @@
+# Nav2 AMCL localization parameters for the inspection robot.
+#
+# map_server loads my_first_map.yaml and publishes /map.
+# AMCL compares /scan with that fixed map and estimates map -> odom.
+# The wheel odometry motion model remains odom -> base_footprint.
+
+amcl:
+  ros__parameters:
+    use_sim_time: true
+
+    # ------------------------------------------------------------------
+    # Frame and sensor contract
+    # ------------------------------------------------------------------
+
+    # Global fixed map frame.
+    global_frame_id: map
+
+    # Continuous local odometry frame produced by diff_drive_controller.
+    odom_frame_id: odom
+
+    # Robot body frame used by the differential-drive motion model.
+    base_frame_id: base_footprint
+
+    # LaserScan topic consumed by AMCL.
+    scan_topic: /scan
+
+    # Publish map -> odom after particle-filter correction.
+    tf_broadcast: true
+
+    # TF timestamps may be delayed by controller and sensor transport;
+    # AMCL accepts transforms within this tolerance.
+    transform_tolerance: 1.0
+
+    # ------------------------------------------------------------------
+    # Robot motion model
+    # ------------------------------------------------------------------
+
+    # The robot is a differential-drive base, not Ackermann or omnidirectional.
+    robot_model_type: "nav2_amcl::DifferentialMotionModel"
+
+    # Odometry noise model. Larger values mean AMCL trusts wheel odometry less.
+    # alpha1/alpha2: translational noise; alpha3/alpha4: rotational noise;
+    # alpha5: noise coupling translation and rotation.
+    alpha1: 0.2
+    alpha2: 0.2
+    alpha3: 0.2
+    alpha4: 0.2
+    alpha5: 0.2
+
+    # ------------------------------------------------------------------
+    # Adaptive particle filter
+    # ------------------------------------------------------------------
+
+    # Minimum particles after localization converges.
+    min_particles: 500
+
+    # Maximum particles while localization is uncertain.
+    max_particles: 2000
+
+    # KLD-sampling target error and confidence.
+    pf_err: 0.05
+    pf_z: 0.99
+
+    # Resample after every laser update.
+    resample_interval: 1
+
+    # Recovery states are disabled in simulation for predictable behavior.
+    recovery_alpha_slow: 0.0
+    recovery_alpha_fast: 0.0
+
+    # ------------------------------------------------------------------
+    # Laser observation model
+    # ------------------------------------------------------------------
+
+    # likelihood_field uses distance from each scan endpoint to the nearest
+    # occupied map cell. It is the standard choice for 2D indoor localization.
+    laser_model_type: "likelihood_field"
+
+    # Use at most 60 beams per scan update to reduce CPU contention in WSL.
+    max_beams: 60
+
+    # Match the simulated LiDAR limits.
+    laser_min_range: 0.12
+    laser_max_range: 12.0
+
+    # Distance over which the likelihood field is evaluated.
+    laser_likelihood_max_dist: 2.0
+
+    # Mixture weights of the laser observation model:
+    # hit, random, max-range and short-measurement components.
+    z_hit: 0.5
+    z_rand: 0.5
+    z_max: 0.05
+    z_short: 0.05
+
+    # Standard deviation of the hit component, in metres.
+    sigma_hit: 0.2
+    lambda_short: 0.1
+    do_beamskip: false
+    beam_skip_distance: 0.5
+    beam_skip_threshold: 0.3
+    beam_skip_error_threshold: 0.9
+
+    # ------------------------------------------------------------------
+    # Update thresholds and pose persistence
+    # ------------------------------------------------------------------
+
+    # Run an AMCL update only after moving 0.20 m or rotating 0.20 rad.
+    update_min_d: 0.20
+    update_min_a: 0.20
+
+    # Persist the estimated pose in controller_manager state at this rate.
+    save_pose_rate: 0.5
+
+    # ------------------------------------------------------------------
+    # Initial pose
+    # ------------------------------------------------------------------
+
+    # The map was generated with the robot at approximately map (0, 0, 0).
+    # These values provide a deterministic initial guess for simulation tests.
+    # In RViz, 2D Pose Estimate can publish a replacement /initialpose.
+    set_initial_pose: true
+    always_reset_initial_pose: false
+    initial_pose:
+      x: 0.0
+      y: 0.0
+      z: 0.0
+      yaw: 0.0

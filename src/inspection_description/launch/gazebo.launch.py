@@ -110,6 +110,7 @@ def generate_launch_description():
             "joint_state_broadcaster",
             "--controller-manager", "/controller_manager",
             "--controller-manager-timeout", "30.0",
+            "--service-call-timeout", "60.0",
         ],
         output="screen",
     )
@@ -121,6 +122,7 @@ def generate_launch_description():
             "diff_drive_controller",
             "--controller-manager", "/controller_manager",
             "--controller-manager-timeout", "30.0",
+            "--service-call-timeout", "60.0",
             "--param-file", controllers_file,
             "--controller-ros-args",
             (
