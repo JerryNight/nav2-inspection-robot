@@ -1,0 +1,389 @@
+# =============================================================================
+# 差速巡检机器人的 Nav2 导航参数
+#
+# 使用前提：
+# 1. Gazebo、ros2_control、LiDAR 和相机已经启动；
+# 2. map_server 和 AMCL 已经启动，能够提供 map -> odom TF；
+# 3. slam_toolbox 必须关闭，避免同时发布两个 map -> odom。
+#
+# 本文件不负责定位，只配置：
+# 行为树、全局规划、局部控制、恢复行为、速度平滑、碰撞监控和 Costmap。
+# =============================================================================
+
+bt_navigator:
+  ros__parameters:
+    # 使用 Gazebo 发布的 /clock。
+    use_sim_time: true
+
+    # 全局固定坐标系和机器人底盘坐标系。
+    global_frame: map
+    robot_base_frame: base_link
+
+    # 里程计输入。AMCL 用该里程计预测机器人运动。
+    odom_topic: /odom
+
+    # 行为树每 10 ms 推进一次。
+    bt_loop_duration: 10
+
+    # 等待规划、控制等 Action Server 的默认超时时间，单位 ms。
+    default_server_timeout: 20
+
+    # 等待其它 Nav2 服务就绪的超时时间，单位 ms。
+    wait_for_service_timeout: 1000
+
+    # 导航 Action 结果缓存时间，单位 s。
+    action_server_result_timeout: 900.0
+
+    # 对外提供单目标和多目标两类导航 Action。
+    navigators: ["navigate_to_pose", "navigate_through_poses"]
+    navigate_to_pose:
+      # 单目标导航：一个 Goal 包含一个 PoseStamped。
+      plugin: "nav2_bt_navigator::NavigateToPoseNavigator"
+    navigate_through_poses:
+      # 多目标连续导航：一次接收一组 Pose，但通常不会在每个点停车。
+      plugin: "nav2_bt_navigator::NavigateThroughPosesNavigator"
+    error_code_names:
+      # 将内部错误拆分为规划阶段错误和控制阶段错误，便于排障。
+      - compute_path_error_code
+      - follow_path_error_code
+
+planner_server:
+  ros__parameters:
+    use_sim_time: true
+
+    # 规划器期望的工作频率，单位 Hz。
+    expected_planner_frequency: 10.0
+
+    # 当前只加载一个名为 GridBased 的二维栅格规划插件。
+    planner_plugins: ["GridBased"]
+
+    # 等待 Costmap 数据更新的最长时间，单位 s。
+    costmap_update_timeout: 1.0
+
+    GridBased:
+      # NavFn 在全局 Costmap 的二维栅格上搜索路径。
+      # 它适合当前室内平面差速机器人，是理解 Nav2 规划流程的基线规划器。
+      plugin: "nav2_navfn_planner::NavfnPlanner"
+
+      # 机器人进入目标 tolerance 范围内即可认为规划到达，单位 m。
+      tolerance: 0.30
+
+      # true 表示使用 A* 搜索；false 时使用 Dijkstra 搜索。
+      use_astar: true
+
+      # 允许规划器穿过未知区域。当前地图大部分区域已建图，
+      # 对未知区域保持允许可以避免边缘区域一律规划失败。
+      allow_unknown: true
+
+controller_server:
+  ros__parameters:
+    use_sim_time: true
+
+    # 局部控制循环频率，单位 Hz。15 Hz 对低速差速车足够，
+    # 同时避免 WSL 中控制器占用过多 CPU。
+    controller_frequency: 15.0
+
+    # 等待局部 Costmap 更新的最长时间，单位 s。
+    costmap_update_timeout: 0.50
+
+    # 小于这些阈值的速度视为 0，用于过滤数值噪声。
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.5
+    min_theta_velocity_threshold: 0.001
+
+    # 控制器失败后允许容忍的时间，单位 s。
+    failure_tolerance: 0.5
+
+    # 在 WSL 中不使用实时线程优先级，避免权限和调度问题。
+    use_realtime_priority: false
+
+    # 进度检查器：如果机器人在规定时间内移动不足，则判定卡住。
+    progress_checker_plugins: ["progress_checker"]
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+
+      # 至少移动 0.15 m，才算产生有效进度。
+      required_movement_radius: 0.15
+
+      # 最多允许 15 s 没有有效进度，超时后触发恢复流程。
+      movement_time_allowance: 15.0
+
+    # 目标检查器：同时检查位置误差和最终朝向误差。
+    goal_checker_plugins: ["general_goal_checker"]
+    general_goal_checker:
+      plugin: "nav2_controller::SimpleGoalChecker"
+
+      # 保存已完成的 Goal 统计状态，便于跨控制周期判断。
+      stateful: true
+
+      # 距离目标 0.20 m 内视为位置到达。
+      xy_goal_tolerance: 0.20
+
+      # 航向误差小于 0.20 rad（约 11.5°）视为朝向到达。
+      yaw_goal_tolerance: 0.20
+
+    # 局部路径跟踪插件名称。
+    controller_plugins: ["FollowPath"]
+    FollowPath:
+      # Regulated Pure Pursuit：沿路径选取前视点并计算差速控制量，
+      # 同时根据曲率和碰撞风险自动减速。
+      plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
+
+      # 室内低速参数：正常线速度 0.22 m/s，接近目标最低 0.05 m/s。
+      desired_linear_vel: 0.22
+      min_approach_linear_velocity: 0.05
+
+      # 距目标 0.60 m 内开始线性减速。
+      approach_velocity_scaling_dist: 0.60
+
+      # Pure Pursuit 前视距离。前视点越近，跟踪越紧但更容易抖动；
+      # 前视点越远，轨迹更平滑但切弯更明显。
+      lookahead_dist: 0.45
+      min_lookahead_dist: 0.25
+      max_lookahead_dist: 0.80
+      lookahead_time: 1.5
+
+      # 当前实验使用固定前视距离，不根据速度动态缩放。
+      use_velocity_scaled_lookahead_dist: false
+
+      # 当航向误差较大时，先原地旋转到路径方向，再开始前进。
+      use_rotate_to_heading: true
+      rotate_to_heading_min_angle: 0.40
+      rotate_to_heading_angular_vel: 0.55
+      max_angular_accel: 0.80
+
+      # 根据路径曲率减速，并在预测会发生碰撞时降低速度或停车。
+      use_regulated_linear_velocity_scaling: true
+      regulated_linear_scaling_min_radius: 0.90
+      regulated_linear_scaling_min_speed: 0.10
+      use_collision_detection: true
+
+      # 检查前视点之前最多 1.5 s 的预测碰撞风险。
+      max_allowed_time_to_collision_up_to_carrot: 1.5
+
+      # 查询 TF 时允许的时间误差，单位 s。
+      transform_tolerance: 0.25
+
+behavior_server:
+  ros__parameters:
+    use_sim_time: true
+
+    # 恢复行为使用的局部/全局 Costmap 和 footprint Topic。
+    local_costmap_topic: local_costmap/costmap_raw
+    global_costmap_topic: global_costmap/costmap_raw
+    local_footprint_topic: local_costmap/published_footprint
+    global_footprint_topic: global_costmap/published_footprint
+
+    # 恢复行为执行频率，单位 Hz。
+    cycle_frequency: 10.0
+
+    # 当前启用原地旋转、后退和等待三种恢复行为。
+    behavior_plugins: ["spin", "backup", "wait"]
+    spin:
+      plugin: "nav2_behaviors::Spin"
+    backup:
+      plugin: "nav2_behaviors::BackUp"
+    wait:
+      plugin: "nav2_behaviors::Wait"
+
+    # 局部恢复动作使用 odom，全局恢复动作使用 map。
+    local_frame: odom
+    global_frame: map
+    robot_base_frame: base_link
+    transform_tolerance: 0.25
+
+    # 在发起恢复动作前模拟未来 2 s 的碰撞风险。
+    simulate_ahead_time: 2.0
+
+    # 旋转恢复的最大、最小角速度和角加速度限制。
+    max_rotational_vel: 0.60
+    min_rotational_vel: 0.20
+    rotational_acc_lim: 0.80
+
+velocity_smoother:
+  ros__parameters:
+    use_sim_time: true
+
+    # 速度平滑器输出频率，单位 Hz。
+    smoothing_frequency: 20.0
+
+    # 不按最大速度比例缩放；超过上下限时直接截断。
+    scale_velocities: false
+
+    # 开环平滑只限制速度和加速度，不使用里程计闭环修正。
+    feedback: "OPEN_LOOP"
+
+    # 三维速度数组顺序为 [x 线速度, y 线速度, z 角速度]。
+    # 差速车不能横移，因此 y 始终为 0。
+    max_velocity: [0.25, 0.0, 0.60]
+    min_velocity: [-0.15, 0.0, -0.60]
+
+    # 最大加/减速度：线速度 m/s²，角速度 rad/s²。
+    max_accel: [0.50, 0.0, 0.80]
+    max_decel: [-0.50, 0.0, -0.80]
+
+    # 使用 /odom 估计速度，并保留 0.10 s 的里程计时间窗口。
+    odom_topic: /odom
+    odom_duration: 0.10
+
+    # 死区速度和输入超时。输入端停止发布超过 0.50 s 后，平滑器输出停车。
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 0.50
+
+collision_monitor:
+  ros__parameters:
+    use_sim_time: true
+
+    # collision_monitor 把雷达点转换到 base_footprint 后检查安全多边形。
+    base_frame_id: base_footprint
+    odom_frame_id: odom
+
+    # 速度命令链：平滑器输出 -> collision_monitor -> 最终 /cmd_vel。
+    cmd_vel_in_topic: cmd_vel_smoothed
+    cmd_vel_out_topic: cmd_vel
+    state_topic: collision_monitor_state
+
+    # TF 容差、传感器数据超时和减速命令持续时间，单位 s。
+    transform_tolerance: 0.25
+    source_timeout: 1.0
+
+    # 机器人旋转时，用 base_link 与 base_footprint 的偏移修正雷达点位置。
+    base_shift_correction: true
+    stop_pub_timeout: 1.0
+
+    # 两个安全检查区域：静态停车矩形和基于速度的未来碰撞区域。
+    polygons: ["StopZone", "FootprintApproach"]
+
+    # StopZone：机器人前方 0.42 m、后方 0.20 m、左右各 0.28 m 的矩形。
+    # 雷达点进入该区域时立即停止。
+    StopZone:
+      type: "polygon"
+      points: "[[0.42, 0.28], [0.42, -0.28], [-0.20, -0.28], [-0.20, 0.28]]"
+      action_type: "stop"
+      min_points: 4
+      visualize: true
+      polygon_pub_topic: polygon_stop
+      enabled: true
+
+    # FootprintApproach：根据当前速度和 footprint 预测未来 1.2 s 的碰撞，
+    # 预测会碰撞时切换到 approach 动作并压低速度。
+    FootprintApproach:
+      type: "polygon"
+      action_type: "approach"
+      footprint_topic: /local_costmap/published_footprint
+      # 预测未来 1.2 s 的碰撞，模拟步长为 0.10 s。
+      time_before_collision: 1.2
+      simulation_time_step: 0.10
+      # 至少 6 个雷达点落入预测区域才触发，避免单点噪声误停车。
+      min_points: 6
+      visualize: false
+      enabled: true
+
+    # 当前使用 /scan 作为碰撞观测源；只接受机器人高度范围内的雷达点。
+    observation_sources: ["scan"]
+    scan:
+      type: "scan"
+      topic: /scan
+      # 只使用高度在 0.10 m 到 1.0 m 之间的雷达点，
+      # 过滤地面噪点和过高的结构。
+      min_height: 0.10
+      max_height: 1.0
+      enabled: true
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: true
+
+      # 局部 Costmap 更新 5 Hz、发布 2 Hz。
+      update_frequency: 5.0
+      publish_frequency: 2.0
+
+      # 局部 Costmap 使用连续 odom 坐标系，并跟随机器人滚动。
+      global_frame: odom
+      robot_base_frame: base_link
+      rolling_window: true
+
+      # 局部窗口大小 4 m × 4 m，栅格分辨率 0.05 m。
+      width: 4
+      height: 4
+      resolution: 0.05
+      transform_tolerance: 0.30
+
+      # 车体实际为 0.55 m × 0.38 m；这里将 footprint 扩展为
+      # 0.60 m × 0.44 m 的保守外接矩形。
+      # footprint_padding 再增加 0.02 m 安全边距。
+      footprint: "[[0.30, 0.22], [0.30, -0.22], [-0.30, -0.22], [-0.30, 0.22]]"
+      footprint_padding: 0.02
+
+      # 障碍层把 LiDAR 点写入 Costmap，膨胀层在障碍周围生成代价梯度。
+      plugins: ["obstacle_layer", "inflation_layer"]
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: scan
+        scan:
+          topic: /scan
+          data_type: "LaserScan"
+
+          # marking 把障碍写入 Costmap；clearing 清除已经无障碍的旧标记。
+          clearing: true
+          marking: true
+
+          # 5 m 用于清除射线，4 m 内雷达点可作为障碍。
+          raytrace_max_range: 5.0
+          raytrace_min_range: 0.12
+          obstacle_max_range: 4.0
+          obstacle_min_range: 0.12
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+
+        # 障碍代价向外衰减速度；0.25 m 是膨胀半径。
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.25
+
+      # 每次发布完整 Costmap，便于 RViz 调试。
+      always_send_full_costmap: true
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: true
+
+      # 全局 Costmap 位于 map 坐标系，更新和发布频率均为 1 Hz。
+      update_frequency: 1.0
+      publish_frequency: 1.0
+      global_frame: map
+      robot_base_frame: base_link
+      resolution: 0.05
+      track_unknown_space: true
+      transform_tolerance: 0.50
+
+      # 全局规划使用与局部控制一致的机器人 footprint。
+      footprint: "[[0.30, 0.22], [0.30, -0.22], [-0.30, -0.22], [-0.30, 0.22]]"
+      footprint_padding: 0.02
+
+      # 静态层加载地图；障碍层叠加实时 LiDAR；膨胀层生成避障代价。
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        # 地图使用 transient_local QoS；后加入的 StaticLayer 也能收到最后一张地图。
+        map_subscribe_transient_local: true
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: scan
+        scan:
+          topic: /scan
+          data_type: "LaserScan"
+          clearing: true
+          marking: true
+          raytrace_max_range: 5.0
+          raytrace_min_range: 0.12
+          obstacle_max_range: 4.0
+          obstacle_min_range: 0.12
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.3
+      always_send_full_costmap: true
