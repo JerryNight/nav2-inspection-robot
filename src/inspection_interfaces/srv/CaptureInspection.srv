@@ -1,0 +1,9 @@
+# 请求：任务层提供当前巡检上下文。
+string mission_id
+string waypoint_name
+uint32 waypoint_index
+
+---
+
+# 响应：完整结构化抓拍结果。
+InspectionCaptureResult result
