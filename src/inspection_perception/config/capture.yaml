@@ -1,0 +1,81 @@
+# =============================================================================
+# 巡检抓拍节点参数
+#
+# 数据流：
+#   /camera/image_raw   -> 最新图像缓存
+#   /camera/camera_info -> 相机内参缓存
+#   /scan               -> 最新二维雷达数据
+#   map -> base_link    -> 按图像时间戳查询机器人位姿
+#   /inspection/capture -> 调用一次 CaptureInspection 服务
+#
+# 服务成功时保存：
+#   1. 一张原始 PNG 图像；
+#   2. 一张带绿色检测框的调试图；
+#   3. 一份 JSON 元数据，包含图像时间戳、相机内参、机器人地图位姿和
+#      红色目标检测和二维地图定位结果。
+# =============================================================================
+
+inspection_capture_node:
+  ros__parameters:
+    # 使用 Gazebo 发布的 /clock。
+    use_sim_time: true
+
+    # CaptureInspection 服务名称。任务管理器后续会调用同一个服务。
+    # 相对名称 inspection/capture 在根命名空间下解析为 /inspection/capture。
+    service_name: inspection/capture
+
+    # 每次抓拍完成后发布的结构化结果，供报告节点汇总和 RViz 可视化。
+    result_topic: inspection/capture_result
+
+    # 相机和 CameraInfo 使用 SENSOR_DATA QoS，通常为 BEST_EFFORT。
+    image_topic: /camera/image_raw
+    camera_info_topic: /camera/camera_info
+    scan_topic: /scan
+
+    # 抓拍时按图像 header.stamp 查询这条 TF 链：
+    # map -> odom -> base_footprint -> base_link
+    pose_target_frame: map
+    pose_source_frame: base_link
+    tf_timeout_sec: 0.20
+
+    # 抓拍时允许各输入的最大数据年龄，单位 s。
+    # 超过年龄说明数据可能来自很久以前，不能作为当前巡检证据。
+    max_image_age_sec: 2.0
+    max_camera_info_age_sec: 2.0
+    max_scan_age_sec: 1.0
+
+    # 当前实验要求 CameraInfo 存在。
+    # 机器人位姿始终按图像时间戳从 TF 查询。
+    require_camera_info: true
+    require_lidar: true
+
+    # 在相机检测框方位附近搜索雷达光束的角窗口，单位 rad。
+    # 0.035 rad 约等于 2°，用于容忍相机/雷达安装误差和角度量化误差。
+    scan_angle_window_rad: 0.035
+
+    # 是否在抓拍时执行红色目标检测。
+    # 检测不到目标不会让抓拍失败；JSON 会记录 target_count=0。
+    detect_red_targets: true
+
+    # 是否额外保存带绿色检测框的 <stem>_debug.png。
+    save_annotated_image: true
+
+    # 红色轮廓的最小像素面积和最小矩形填充率。
+    # 面积过滤小噪点，填充率过滤细长红色边缘。
+    min_red_area_px: 500.0
+    min_red_fill_ratio: 0.25
+
+    # HSV 分割阈值：
+    # OpenCV 色相范围是 0~180，红色跨越 0 和 180 两端。
+    # 饱和度与亮度阈值用于排除灰暗、接近白色的区域。
+    hsv_saturation_min: 120
+    hsv_value_min: 70
+    red_hue_max_low: 10
+    red_hue_min_high: 170
+
+    # 形态学开闭运算核大小，必须为正奇数。
+    morphology_kernel_px: 5
+
+    # 输出目录由 Launch 默认设置为 ~/ros2_data/inspection_capture。
+    # 节点仍在此声明默认值，便于直接 ros2 run 启动。
+    output_directory: /tmp/inspection_capture
