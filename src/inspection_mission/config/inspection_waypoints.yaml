@@ -1,0 +1,105 @@
+# =============================================================================
+# 多航点巡检任务参数
+#
+# 坐标都位于 frame_id 指定的地图坐标系中：
+#   x、y     ：地图中的位置，单位 m；
+#   waypoint_yaw：到达目标后车头朝向，单位 rad；
+#                 0 表示朝 +X，+pi/2 表示朝 +Y。
+#
+# 当前默认路线的思路：
+#   1. 去西北房间门口朝北观察 target_red_a；
+#   2. 穿过中央走廊去东北房间观察 target_red_b；
+#   3. 去西南房间观察 target_red_c；
+#   4. 先从南侧门洞直线驶入走廊，再转向返回原点。
+#
+# 这些是“观察位”，不是目标物体的精确位置。机器人应停在可安全观察目标
+# 的空闲区域，避免 Goal 落在目标碰撞体或墙体内部。
+#
+# “门洞过渡点”是工程中很常见的路径设计。直接从房间深处导航回原点时，
+# 控制器可能在门洞边缘过早转向，使安全多边形把墙角判为近距离障碍。
+# 先发送门中间的过渡点，再转向走廊方向，可以让轨迹更可控。
+# =============================================================================
+
+waypoint_mission_node:
+  ros__parameters:
+    # GoalPose 使用的固定地图坐标系。
+    frame_id: map
+
+    # 本次巡检任务的唯一标识，会随抓拍结果传给报告节点。
+    # 每次正式实验建议使用不同值，例如 inspection_2026_12_09_a。
+    mission_id: inspection_mission_01
+
+    # 每条巡检记录的名称。
+    # 名称用于日志和实验报告；数组长度必须与坐标数组完全一致。
+    waypoint_names:
+      - inspect_north_west
+      - inspect_north_east
+      - inspect_south_west
+      - exit_south_door
+      - return_home
+
+    # 航点 X 坐标，单位 m。
+    waypoint_x: [-3.50, 3.50, -3.50, -3.50, 0.00]
+
+    # 航点 Y 坐标，单位 m。
+    waypoint_y: [2.25, 2.25, -2.25, -0.45, 0.00]
+
+    # 到达航点后的朝向：
+    #   +1.5708 rad 约为 +90°，面向北方房间；
+    #   -1.5708 rad 约为 -90°，面向南方房间；
+    #   0 rad 表示面向 +X。
+    waypoint_yaw: [1.5708, 1.5708, -1.5708, 0.0, 0.0]
+
+    # 一个航点失败后，最多再尝试几次。
+    # retry_count=1 表示“首次 + 1 次重试”，一个航点最多执行两次。
+    retry_count: 1
+
+    # 航点失败后，等待多久再重试，单位 s。
+    retry_delay_sec: 1.0
+
+    # 一个航点成功后，稳定多久再发送下一个 Goal，单位 s。
+    # 后续接入相机检测时，可利用这个间隔完成拍照和结果记录。
+    waypoint_delay_sec: 1.0
+
+    # 节点启动后，等待多久开始第一个任务，单位 s。
+    # 用于等待 AMCL、Costmap 和 Nav2 Lifecycle 完全稳定。
+    mission_start_delay_sec: 2.0
+
+    # 单个 Goal 的最长允许时间，单位 s。
+    # 超时后客户端会调用 Nav2 的取消接口，防止任务永久挂起。
+    goal_timeout_sec: 240.0
+
+    # 发送取消请求后，等待 Nav2 返回 CANCELED Result 的最长时间，单位 s。
+    cancel_timeout_sec: 5.0
+
+    # Feedback 日志节流周期，单位 s。
+    # Action 的服务端反馈频率可能很高，限制日志频率可减少 WSL CPU 压力。
+    feedback_log_period_sec: 2.0
+
+    # 到达巡检点后调用的抓拍服务。
+    # inspection_perception/inspection_capture_node 必须提供这个服务。
+    capture_service: /inspection/capture
+
+    # 只有列在这里的航点会触发抓拍。
+    # exit_south_door 和 return_home 只是路径过渡点，不保存巡检证据。
+    capture_waypoint_names:
+      - inspect_north_west
+      - inspect_north_east
+      - inspect_south_west
+
+    # 抓拍失败后的重试次数和重试间隔。
+    # 抓拍重试只重新调用服务，不会让机器人重新导航到当前航点。
+    capture_retry_count: 1
+    capture_retry_delay_sec: 1.0
+
+    # 等待抓拍服务就绪和等待服务响应的最长时间，单位 s。
+    # 超时后任务进入失败状态，避免任务管理器永久卡住。
+    capture_timeout_sec: 5.0
+
+    # true：节点启动后自动开始巡检；
+    # false：等待 /start_mission 服务被调用后再开始。
+    auto_start: true
+
+    # 可选：替换 Nav2 默认 Behavior Tree XML。
+    # 空字符串表示使用 bt_navigator 自己配置的默认行为树。
+    behavior_tree: ""
